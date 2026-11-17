@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f2f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17171c" media="(prefers-color-scheme: dark)">
+<title>나눠 내기 계산기</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f4f6;
+    --card: #ffffff;
+    --text: #191f28;
+    --muted: #6b7684;
+    --line: #d1d6db;
+    --field: #f9fafb;
+    --accent: #3182f6;
+    --accent-down: #1b64da;
+    --soft: #e8f3ff;
+    --soft-text: #1b64da;
+    --error: #e42939;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17171c;
+      --card: #202027;
+      --text: #f2f4f6;
+      --muted: #a0a0a8;
+      --line: #3c3c47;
+      --field: #2c2c35;
+      --accent-down: #2272eb;
+      --soft: #1d2b40;
+      --soft-text: #8bbcff;
+      --error: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    word-break: keep-all;  /* 한글을 낱말 단위로 줄바꿈 */
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.3; }
+  .lead { margin: 4px 0 20px; color: var(--muted); }
+  .card { background: var(--card); border-radius: 20px; padding: 20px; margin-bottom: 12px; }
+  .field + .field { margin-top: 20px; }
+  label { display: block; margin-bottom: 8px; font-weight: 600; }
+  button { cursor: pointer; }
+
+  /* 입력칸: 높이 56px, 글자 20px */
+  .box { position: relative; flex: 1; }
+  .box input {
+    width: 100%; height: 56px; padding: 0 44px 0 16px;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: var(--field); color: var(--text);
+    font: inherit; font-size: 20px; font-weight: 600;
+  }
+  .box input::placeholder { color: var(--muted); font-weight: 400; }
+  .box input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
+  .box input[aria-invalid="true"] { border-color: var(--error); }
+  .unit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .error { margin: 8px 0 0; color: var(--error); }
+
+  /* 인원수 [−] [+]: 56px 정사각형 */
+  .stepper { display: flex; gap: 8px; }
+  .step {
+    flex: none; width: 56px; height: 56px;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: var(--field); color: var(--text);
+    font-size: 26px; line-height: 1;
+  }
+  .step:active { background: var(--line); }
+
+  .submit {
+    display: block; width: 100%; min-height: 56px; margin-top: 24px;
+    border: 0; border-radius: 14px;
+    background: var(--accent); color: #fff;
+    font: inherit; font-size: 18px; font-weight: 700;
+  }
+  .submit:active { background: var(--accent-down); }
+
+  .result { padding: 24px 20px; text-align: center; }
+  .result p { margin: 0; }
+  .result .label, .result .formula { color: var(--muted); }
+  .result .amount { margin: 4px 0; font-size: 40px; font-weight: 800; letter-spacing: -0.5px; }
+  .result .rest { margin-top: 16px; padding: 12px 16px; border-radius: 14px; background: var(--soft); color: var(--soft-text); text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>나눠 내기</h1>
+  <p class="lead">금액과 인원수를 넣으면 1인당 금액을 알려 드려요.</p>
+
+  <form class="card" action="{{ url_for('index') }}" method="get">
+    <div class="field">
+      <label for="amount">총 금액</label>
+      <div class="box">
+        <input id="amount" name="amount" type="text" inputmode="numeric" autocomplete="off"
+               maxlength="15" placeholder="예: 17,000" value="{{ form.amount }}"
+               {% if errors.amount %}aria-invalid="true" aria-describedby="amount-error"{% endif %}>
+        <span class="unit">원</span>
+      </div>
+      {% if errors.amount %}<p class="error" id="amount-error">{{ errors.amount }}</p>{% endif %}
+    </div>
+
+    <div class="field">
+      <label for="people">인원수</label>
+      <div class="stepper">
+        <button class="step" type="button" data-step="-1" aria-label="한 명 빼기">−</button>
+        <div class="box">
+          <input id="people" name="people" type="text" inputmode="numeric" autocomplete="off"
+                 maxlength="3" placeholder="예: 3" value="{{ form.people }}"
+                 {% if errors.people %}aria-invalid="true" aria-describedby="people-error"{% endif %}>
+          <span class="unit">명</span>
+        </div>
+        <button class="step" type="button" data-step="1" aria-label="한 명 더하기">+</button>
+      </div>
+      {% if errors.people %}<p class="error" id="people-error">{{ errors.people }}</p>{% endif %}
+    </div>
+
+    <button class="submit" type="submit">계산하기</button>
+  </form>
+
+  {% if result %}
+  <section class="card result">
+    <p class="label">1인당</p>
+    <p class="amount">{{ result.each|won }}원</p>
+    <p class="formula">{{ result.total|won }}원 ÷ {{ result.people }}명</p>
+    {% if result.rest %}
+    <p class="rest">
+      나누어떨어지지 않아 <strong>{{ result.rest|won }}원</strong>이 남아요.<br>
+      {{ result.rest }}명은 {{ (result.each + 1)|won }}원, {{ result.people - result.rest }}명은 {{ result.each|won }}원을 내면 딱 맞아요.
+    </p>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+
+<script>
+  // [−] [+]로 인원수를 1명씩 바꾼다 (1~999명)
+  const people = document.getElementById("people");
+  document.querySelectorAll("[data-step]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const now = parseInt(people.value, 10) || 1;
+      people.value = Math.min(999, Math.max(1, now + Number(button.dataset.step)));
+    });
+  });
+</script>
+</body>
+</html>
