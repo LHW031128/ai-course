@@ -50,8 +50,9 @@
   .lead { margin: 4px 0 20px; color: var(--muted); }
   .card { background: var(--card); border-radius: 20px; padding: 20px; margin-bottom: 12px; }
   .field + .field { margin-top: 20px; }
-  label { display: block; margin-bottom: 8px; font-weight: 600; }
+  label, .label { display: block; margin-bottom: 8px; font-weight: 600; }
   button { cursor: pointer; }
+  .note { margin: 8px 0 0; color: var(--muted); }
 
   /* 입력칸: 높이 56px, 글자 20px */
   .box { position: relative; flex: 1; }
@@ -66,6 +67,29 @@
   .box input[aria-invalid="true"] { border-color: var(--error); }
   .unit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .error { margin: 8px 0 0; color: var(--error); }
+
+  /* 영수증 사진: 파일 칸은 숨기고 label을 버튼처럼 쓴다. 누르면 폰에서 카메라나 앨범이 열린다 */
+  .file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  .photo {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 56px; margin: 12px 0 0;
+    border-radius: 14px; background: var(--soft); color: var(--soft-text);
+    font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .file:focus-visible + .photo { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .photo.busy { opacity: 0.6; pointer-events: none; }
+
+  /* 영수증에서 읽은 항목: 금액 칸은 높이 48px */
+  .items-head { display: flex; justify-content: space-between; align-items: center; }
+  .items-head .label { margin: 0; }
+  .items-head a { padding: 12px 0 12px 16px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .items { list-style: none; margin: 12px 0 0; padding: 0; }
+  .items li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .items label { flex: 1; margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .items .box { flex: 0 0 150px; }
+  .items .box input { height: 48px; padding-right: 36px; font-size: 18px; text-align: right; }
+  .items .error { flex-basis: 100%; margin: 0; }
+  .sum { display: flex; justify-content: space-between; margin: 0; padding-top: 12px; border-top: 2px solid var(--text); font-size: 18px; font-weight: 700; }
 
   /* 인원수 [−] [+]: 56px 정사각형 */
   .stepper { display: flex; gap: 8px; }
@@ -87,9 +111,10 @@
 
   .result { padding: 24px 20px; text-align: center; }
   .result p { margin: 0; }
-  .result .label, .result .formula { color: var(--muted); }
+  .result .label, .result .formula { margin: 0; color: var(--muted); font-weight: 400; }
   .result .amount { margin: 4px 0; font-size: 40px; font-weight: 800; letter-spacing: -0.5px; }
   .result .rest { margin-top: 16px; padding: 12px 16px; border-radius: 14px; background: var(--soft); color: var(--soft-text); text-align: left; }
+  .hint { color: var(--muted); text-align: center; }
 </style>
 </head>
 <body>
@@ -98,6 +123,31 @@
   <p class="lead">금액과 인원수를 넣으면 1인당 금액을 알려 드려요.</p>
 
   <form class="card" action="{{ url_for('index') }}" method="get">
+    {% if items %}
+    <div class="field">
+      <div class="items-head">
+        <span class="label">영수증에서 읽은 항목</span>
+        <a href="{{ url_for('index', people=form.people or None) }}">직접 입력</a>
+      </div>
+      <p class="note">AI가 읽은 금액이라 틀릴 수 있어요. 사진과 다르면 고치고 [계산하기]를 누르세요.</p>
+      <ul class="items">
+        {% for item in items %}
+        <li>
+          <input type="hidden" name="name" value="{{ item.name }}">
+          <label for="price{{ loop.index }}">{{ item.name }}</label>
+          <div class="box">
+            <input id="price{{ loop.index }}" name="price" type="text" inputmode="numeric" autocomplete="off"
+                   maxlength="15" value="{{ item.price }}" {% if item.error %}aria-invalid="true"{% endif %}>
+            <span class="unit">원</span>
+          </div>
+          {% if item.error %}<p class="error">{{ item.error }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="sum"><span>합계</span><span>{% if total is not none %}{{ total|won }}원{% else %}-{% endif %}</span></p>
+      {% if errors.total %}<p class="error">{{ errors.total }}</p>{% endif %}
+    </div>
+    {% else %}
     <div class="field">
       <label for="amount">총 금액</label>
       <div class="box">
@@ -107,7 +157,22 @@
         <span class="unit">원</span>
       </div>
       {% if errors.amount %}<p class="error" id="amount-error">{{ errors.amount }}</p>{% endif %}
+
+      <input id="photo" class="file" name="photo" type="file" accept="image/*" form="receipt-form">
+      <label class="photo" for="photo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>
+        </svg>
+        <span>영수증 사진으로 읽기</span>
+      </label>
+      {% if receipt_error %}
+      <p class="error" id="receipt-status" role="alert">{{ receipt_error }}</p>
+      {% else %}
+      <p class="note" id="receipt-status">사진을 고르면 AI가 항목과 금액을 읽어요.</p>
+      {% endif %}
     </div>
+    {% endif %}
 
     <div class="field">
       <label for="people">인원수</label>
@@ -127,6 +192,11 @@
     <button class="submit" type="submit">계산하기</button>
   </form>
 
+  <!-- 사진은 이 폼으로 POST /receipt에 보낸다. 사진 칸은 위 화면에 있고 form="receipt-form"으로 이어진다 -->
+  <form id="receipt-form" action="{{ url_for('receipt') }}" method="post" enctype="multipart/form-data" hidden>
+    <input type="hidden" name="people" value="{{ form.people }}">
+  </form>
+
   {% if result %}
   <section class="card result">
     <p class="label">1인당</p>
@@ -139,6 +209,8 @@
     </p>
     {% endif %}
   </section>
+  {% elif items and total is not none and not errors %}
+  <p class="card hint">인원수를 넣고 [계산하기]를 누르면 1인당 금액을 알려 드려요.</p>
   {% endif %}
 </main>
 
@@ -151,6 +223,31 @@
       people.value = Math.min(999, Math.max(1, now + Number(button.dataset.step)));
     });
   });
+
+  // 영수증 사진을 고르면 바로 보낸다. 지금 넣어 둔 인원수도 같이 보낸다
+  const photo = document.getElementById("photo");
+  if (photo) {
+    const label = document.querySelector(".photo span");
+    const status = document.getElementById("receipt-status");
+    const idle = [label.textContent, status.textContent, status.className];
+
+    photo.addEventListener("change", () => {
+      if (!photo.files.length) return;
+      photo.form.elements.people.value = people.value;
+      label.parentElement.classList.add("busy");
+      label.textContent = "영수증을 읽고 있어요…";
+      status.className = "note";
+      status.textContent = "AI가 읽는 데 15~20초쯤 걸려요.";
+      photo.form.submit();
+    });
+
+    // 뒤로 가기로 이 화면에 돌아오면 '읽고 있어요'를 처음 상태로 되돌린다
+    window.addEventListener("pageshow", () => {
+      photo.value = "";
+      label.parentElement.classList.remove("busy");
+      [label.textContent, status.textContent, status.className] = idle;
+    });
+  }
 </script>
 </body>
 </html>
