@@ -2,16 +2,19 @@
 // 2단계: 예시 글을 gemma4로 요약해 보고, 요약이 PLAN.md 4절의 규칙을 지키는지 검사한다.
 // 실행: node test_model.js
 // Node의 fetch는 CORS를 따지지 않으므로, 서버의 브라우저 허용 설정과 상관없이 모델의 답을 볼 수 있다.
+// 중계 서버를 거쳐 검사하려면 API_URL에 중계 서버 주소를 넣고 실행한다 (5단계).
+
+const API_URL = process.env.API_URL || "https://krchoi.com/gemma4/v1/chat/completions";
 
 const fs = require("fs");
 const path = require("path");
 const { checkText, buildPrompt, extractPoints } = require("./logic.js");
 
-// index.html의 ask와 같은 함수 (수업 코드)
+// index.html의 ask와 같은 함수 (수업 코드). 부르는 주소만 API_URL로 바꿀 수 있다
 async function ask(prompt, imageUrl) {
   const content = [{ type: "text", text: prompt }];
   if (imageUrl) content.push({ type: "image_url", image_url: { url: imageUrl } });
-  const r = await fetch("https://krchoi.com/gemma4/v1/chat/completions", {
+  const r = await fetch(API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: "gemma4", messages: [{ role: "user", content: content }] })
