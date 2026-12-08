@@ -1,0 +1,4 @@
+# Cloudflare Workers 배포 설정. 배포: 이 폴더에서 npx wrangler deploy
+name = "gemma4-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
