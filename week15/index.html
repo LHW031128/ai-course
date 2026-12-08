@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>긴 글 요약</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Malgun Gothic", sans-serif;
+    background: #f4f5f7;
+    color: #222;
+    line-height: 1.5;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  .lead { margin: 0 0 16px; color: #555; font-size: 15px; }
+  section { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 16px; font-weight: bold; margin-bottom: 8px; }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 40vh;
+    font: inherit;
+    font-size: 16px;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    resize: vertical;
+  }
+  .count { text-align: right; color: #666; font-size: 14px; margin-top: 4px; }
+  button {
+    display: block;
+    width: 100%;
+    height: 48px;
+    margin-top: 12px;
+    font: inherit;
+    font-size: 17px;
+    color: #fff;
+    background: #1e88e5;
+    border: none;
+    border-radius: 8px;
+  }
+  button:disabled { background: #90a4ae; }
+  .notice { color: #c62828; margin-top: 10px; min-height: 1.5em; }
+  .status { color: #555; margin-top: 10px; min-height: 1.5em; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  ol { margin: 0; padding-left: 1.4em; }
+  li { margin: 8px 0; }
+  #result[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>긴 글 요약</h1>
+  <p class="lead">공지사항이나 긴 게시글을 붙여넣으면 핵심 내용 3~5개로 요약합니다.</p>
+
+  <section>
+    <label for="text">요약할 글</label>
+    <textarea id="text" placeholder="여기에 글을 붙여넣으세요"></textarea>
+    <div class="count" id="count">0자</div>
+    <button id="run" type="button">요약하기</button>
+    <div class="notice" id="notice" aria-live="polite"></div>
+    <div class="status" id="status" aria-live="polite"></div>
+  </section>
+
+  <section id="result" hidden aria-live="polite">
+    <h2>핵심 내용</h2>
+    <ol id="points"></ol>
+  </section>
+</main>
+
+<script src="logic.js"></script>
+<script>
+async function ask(prompt, imageUrl) {
+  const content = [{ type: "text", text: prompt }];
+  if (imageUrl) content.push({ type: "image_url", image_url: { url: imageUrl } });
+  const r = await fetch("https://krchoi.com/gemma4/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "gemma4", messages: [{ role: "user", content: content }] })
+  });
+  const data = await r.json();
+  return data.choices[0].message.content;
+}
+
+const textInput = document.getElementById("text");
+const countText = document.getElementById("count");
+const runButton = document.getElementById("run");
+const noticeText = document.getElementById("notice");
+const statusText = document.getElementById("status");
+const resultBox = document.getElementById("result");
+const pointList = document.getElementById("points");
+
+textInput.addEventListener("input", () => {
+  countText.textContent = formatCount(textInput.value);
+  noticeText.textContent = "";
+});
+
+runButton.addEventListener("click", async () => {
+  const text = textInput.value;
+  noticeText.textContent = "";
+  const message = checkText(text);
+  if (message !== "") {
+    noticeText.textContent = message;
+    return;
+  }
+
+  runButton.disabled = true;
+  statusText.textContent = "요약하는 중... 보통 10~20초 걸립니다";
+  resultBox.hidden = true;
+  pointList.textContent = "";
+  try {
+    const points = extractPoints(await ask(buildPrompt(text)));
+    if (points === null) throw new Error("핵심을 꺼내지 못함");
+    for (const p of points) {
+      const li = document.createElement("li");
+      li.textContent = p;
+      pointList.append(li);
+    }
+    resultBox.hidden = false;
+  } catch (e) {
+    noticeText.textContent = MSG_FAIL;
+  } finally {
+    statusText.textContent = "";
+    runButton.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
