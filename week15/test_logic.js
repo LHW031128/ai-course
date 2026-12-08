@@ -1,0 +1,81 @@
+// test_logic.js
+// 1단계: logic.js의 함수를 검사한다. TESTS.md 1단계 표의 한 줄이 check 하나다.
+// 실행: node test_logic.js
+
+const L = require("./logic.js");
+
+let passed = 0;
+let failed = 0;
+
+function check(name, actual, expected) {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a === e) {
+    passed++;
+  } else {
+    failed++;
+    console.log(`실패: ${name}`);
+    console.log(`  기대: ${e}`);
+    console.log(`  실제: ${a}`);
+  }
+}
+
+const text = (n) => "가".repeat(n);
+
+// checkText
+check("checkText 빈 글", L.checkText(""), L.MSG_EMPTY);
+check("checkText 공백과 줄바꿈뿐", L.checkText("   \n\t  "), L.MSG_EMPTY);
+check("checkText null", L.checkText(null), L.MSG_EMPTY);
+check("checkText 199자", L.checkText(text(199)), L.MSG_SHORT);
+check("checkText 앞뒤 공백을 빼면 199자", L.checkText("   " + text(199) + "\n\n"), L.MSG_SHORT);
+check("checkText 200자", L.checkText(text(200)), "");
+check("checkText 20,000자", L.checkText(text(20000)), "");
+check("checkText 20,001자", L.checkText(text(20001)), L.MSG_LONG);
+
+// formatCount
+check("formatCount 빈 글", L.formatCount(""), "0자");
+check("formatCount 1,234자", L.formatCount(text(1234)), "1,234자");
+check("formatCount 앞뒤 공백은 세지 않음", L.formatCount("  가나다  "), "3자");
+
+// buildPrompt
+const prompt = L.buildPrompt("  공지 본문  ");
+check("buildPrompt 3~5개를 시킨다", prompt.includes("3~5개"), true);
+check("buildPrompt JSON 형식을 알려 준다", prompt.includes('{"points": ['), true);
+check("buildPrompt 날짜·기간을 그대로 쓰게 한다", prompt.includes("날짜, 기간, 대상"), true);
+check("buildPrompt 글이 앞뒤 공백 없이 들어간다", prompt.includes('"""\n공지 본문\n"""'), true);
+
+// extractPoints
+check("extractPoints JSON 그대로",
+  L.extractPoints('{"points": ["가", "나", "다"]}'), ["가", "나", "다"]);
+check("extractPoints 코드 블록에 싸인 JSON",
+  L.extractPoints('```json\n{"points": ["가", "나", "다", "라"]}\n```'), ["가", "나", "다", "라"]);
+check("extractPoints 앞뒤에 다른 말",
+  L.extractPoints('요약입니다.\n{"points": ["가", "나", "다"]}\n이상입니다.'), ["가", "나", "다"]);
+check("extractPoints 배열만",
+  L.extractPoints('["가", "나", "다"]'), ["가", "나", "다"]);
+check("extractPoints 앞에 다른 말과 배열",
+  L.extractPoints('요약: ["가", "나", "다"]'), ["가", "나", "다"]);
+check("extractPoints 번호와 기호를 지움",
+  L.extractPoints('{"points": ["1. 가", "- 나", "• 다", "2) 라"]}'), ["가", "나", "다", "라"]);
+check("extractPoints 숫자로 시작하는 문장은 그대로",
+  L.extractPoints('{"points": ["1.5초 빨라졌다", "2027년 1월 5일부터 신청한다", "-5도까지 내려간다"]}'),
+  ["1.5초 빨라졌다", "2027년 1월 5일부터 신청한다", "-5도까지 내려간다"]);
+check("extractPoints 빈 항목은 버림",
+  L.extractPoints('{"points": ["가", "", "  ", "나", "다"]}'), ["가", "나", "다"]);
+check("extractPoints 글자가 아닌 항목은 버림",
+  L.extractPoints('{"points": ["가", 3, null, "나", {"t": "x"}, "다"]}'), ["가", "나", "다"]);
+check("extractPoints 6개 이상이면 앞의 5개",
+  L.extractPoints('{"points": ["1", "2", "3", "4", "5", "6", "7"]}'), ["1", "2", "3", "4", "5"]);
+check("extractPoints 2개면 실패",
+  L.extractPoints('{"points": ["가", "나"]}'), null);
+check("extractPoints 빈 항목을 버리고 2개면 실패",
+  L.extractPoints('{"points": ["가", "", "나"]}'), null);
+check("extractPoints JSON이 아님",
+  L.extractPoints("요약할 수 없습니다"), null);
+check("extractPoints points가 없음",
+  L.extractPoints('{"summary": ["가", "나", "다"]}'), null);
+check("extractPoints 빈 답", L.extractPoints(""), null);
+check("extractPoints null", L.extractPoints(null), null);
+
+console.log(`통과 ${passed}개, 실패 ${failed}개`);
+process.exit(failed ? 1 : 0);
