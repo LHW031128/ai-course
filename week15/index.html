@@ -73,10 +73,14 @@
 
 <script src="logic.js"></script>
 <script>
+// 실습 서버가 브라우저 요청을 허용하지 않아(CORS), 중계 서버(relay/worker.js)를 거쳐 부른다.
+// 중계 서버는 모델 없이 요청을 실습 서버의 gemma4(https://krchoi.com/gemma4/v1/chat/completions)로 그대로 넘긴다.
+const API_URL = "https://gemma4-relay.lhw031128.workers.dev";
+
 async function ask(prompt, imageUrl) {
   const content = [{ type: "text", text: prompt }];
   if (imageUrl) content.push({ type: "image_url", image_url: { url: imageUrl } });
-  const r = await fetch("https://krchoi.com/gemma4/v1/chat/completions", {
+  const r = await fetch(API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: "gemma4", messages: [{ role: "user", content: content }] })
