@@ -120,7 +120,7 @@ runButton.addEventListener("click", async () => {
       pointList.append(li);
     }
     resultBox.hidden = false;
-    resultBox.scrollIntoView({ behavior: "smooth", block: "start" });   // 입력 칸 아래에 생기므로 결과로 이동
+    resultBox.scrollIntoView({ block: "start" });   // 입력 칸 아래에 생기므로 결과로 이동
   } catch (e) {
     noticeText.textContent = MSG_FAIL;
   } finally {
