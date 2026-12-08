@@ -65,6 +65,7 @@
 - 서버 없이 HTML과 JS만으로 된 정적 페이지다. GitHub Pages로 올려 스마트폰 브라우저에서 연다.
 - 주소: https://lhw031128.github.io/ai-course/week15/
 - 모델은 실습 서버의 gemma4(`https://krchoi.com/gemma4/v1/chat/completions`)만 쓴다. 다른 AI 서비스, 외부 CSS, CDN은 쓰지 않는다.
+- (5단계에서 더함) 실습 서버가 브라우저 요청을 허용하지 않아서(CORS), 페이지는 중계 서버(`https://gemma4-relay.lhw031128.workers.dev`, Cloudflare Workers)를 거쳐 부른다. 중계 서버에는 모델이 없고, gemma4 요청만 실습 서버의 gemma4로 그대로 넘겨 답을 그대로 돌려준다.
 
 | 파일 | 내용 |
 |---|---|
@@ -76,6 +77,7 @@
 | `test_logic.js` | `logic.js`의 함수를 검사한다. `node test_logic.js` |
 | `test_model.js` | 예시 글로 gemma4의 요약이 규칙을 지키는지 검사한다. `node test_model.js` |
 | `samples/` | 테스트용 예시 글. 직접 지어 쓴 글이다 |
+| `relay/worker.js`, `relay/wrangler.toml` | (5단계에서 더함) 중계 서버 코드와 배포 설정 |
 
 ## 6. 단계 계획
 
@@ -87,6 +89,7 @@
 | 2 | gemma4로 실제 요약해 보기 | `node test_model.js`: 예시 글 3개를 3번씩 요약 | 9번 모두 3~5개, 한 문장, 공지의 기간이 요약에 들어감 |
 | 3 | `index.html`: 모바일 화면 | 휴대폰 크기(375px) 브라우저에서 입력 검사, 요약 중 표시, 결과 목록, 실패 문구 확인 | 4절의 규칙대로 화면에 나옴 |
 | 4 | GitHub Pages 배포, 스마트폰에서 확인 | 실제 스마트폰으로 주소를 열어 붙여넣기, 버튼, 결과 확인 | 스마트폰에서 요약이 나옴 |
+| 5 (더함) | 중계 서버: 브라우저 대신 실습 서버의 gemma4를 부른다 | 중계 서버 요청 검사, `test_model.js`를 중계 서버로 실행, 휴대폰 크기 화면에서 실제 요약 | 휴대폰 크기 화면에서 실제 서버로 요약이 나옴 |
 
 ## 7. 테스트 계획
 
