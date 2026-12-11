@@ -34,7 +34,7 @@ week15/
 ├── test_logic.js       1단계 테스트
 ├── test_model.js       2단계, 5단계 테스트
 ├── samples/            테스트용 예시 글 (직접 지어 쓴 글)
-├── INTRO.md          프로그램 소개 글
+├── INTRO.md            프로그램 소개 글
 ├── PLAN.md, PROGRESS.md, TESTS.md
 └── README.md
 ```
