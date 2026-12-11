@@ -89,4 +89,5 @@
 | `test_logic.js` | 1단계 테스트 (31개) |
 | `test_model.js`, `samples/` | 2단계, 5단계 테스트 (예시 글 3개 × 3회) |
 | `README.md` | 이 폴더 안내 |
+| `INTRO.md` | 프로그램 소개 글 (제출·발표용) |
 | `PLAN.md`, `PROGRESS.md`, `TESTS.md` | 기획, 진행 과정, 테스트 내용 |
