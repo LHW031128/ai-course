@@ -132,6 +132,15 @@ runButton.addEventListener("click", async () => {
     runButton.disabled = false;
   }
 });
+
+// 다른 앱에서 공유 → 단축어 "요약하기"로 열렸으면(주소가 #text=...), 그 글을 넣고 바로 요약한다 (6단계)
+const sharedText = readSharedText(location.hash);
+if (sharedText !== "") {
+  history.replaceState(null, "", location.pathname + location.search);   // 새로 고침해도 다시 요약하지 않게 주소에서 지운다
+  textInput.value = sharedText;
+  countText.textContent = formatCount(sharedText);
+  runButton.click();
+}
 </script>
 </body>
 </html>

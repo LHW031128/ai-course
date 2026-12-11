@@ -74,10 +74,21 @@ function extractPoints(answer) {
   return points.slice(0, MAX_POINTS);
 }
 
+// 다른 앱에서 공유로 받은 글: 주소의 "#text=..." 부분에서 글을 꺼낸다 (6단계).
+// "#text="로 시작하지 않거나 글을 꺼낼 수 없으면 "".
+function readSharedText(hash) {
+  if (typeof hash !== "string" || !hash.startsWith("#text=")) return "";
+  try {
+    return decodeURIComponent(hash.slice("#text=".length));
+  } catch (e) {          // 잘못 인코딩된 주소
+    return "";
+  }
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     MIN_LENGTH, MAX_LENGTH, MIN_POINTS, MAX_POINTS,
     MSG_EMPTY, MSG_SHORT, MSG_LONG, MSG_FAIL,
-    checkText, formatCount, buildPrompt, parseJson, cleanPoint, extractPoints,
+    checkText, formatCount, buildPrompt, parseJson, cleanPoint, extractPoints, readSharedText,
   };
 }

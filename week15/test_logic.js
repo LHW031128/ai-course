@@ -77,5 +77,17 @@ check("extractPoints points가 없음",
 check("extractPoints 빈 답", L.extractPoints(""), null);
 check("extractPoints null", L.extractPoints(null), null);
 
+// readSharedText (6단계: 다른 앱에서 공유로 받은 글)
+check("readSharedText 한글",
+  L.readSharedText("#text=" + encodeURIComponent("장학금 신청 안내")), "장학금 신청 안내");
+check("readSharedText 줄바꿈과 기호",
+  L.readSharedText("#text=" + encodeURIComponent("1. 기간: 1월 5일\n2. 대상: 재학생 #공지 + 50%")),
+  "1. 기간: 1월 5일\n2. 대상: 재학생 #공지 + 50%");
+check("readSharedText 주소 뒤가 없음", L.readSharedText(""), "");
+check("readSharedText #text= 뒤가 빔", L.readSharedText("#text="), "");
+check("readSharedText 다른 # 주소", L.readSharedText("#top"), "");
+check("readSharedText 잘못 인코딩된 주소", L.readSharedText("#text=%E0%A4%A"), "");
+check("readSharedText null", L.readSharedText(null), "");
+
 console.log(`통과 ${passed}개, 실패 ${failed}개`);
 process.exit(failed ? 1 : 0);
