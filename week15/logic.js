@@ -85,10 +85,67 @@ function readSharedText(hash) {
   }
 }
 
+// ---- 요약 기록 (7단계) ----
+// 기록 하나: { id, time(밀리초), title, length(글자 수), points(핵심 목록) }. 원래 글은 저장하지 않는다.
+
+const MAX_HISTORY = 50;
+const TITLE_LENGTH = 30;
+const NO_TITLE = "(제목 없음)";
+
+// 기록의 제목: 글의 첫 줄. 30자가 넘으면 30자까지 쓰고 "…"를 붙인다.
+function historyTitle(text) {
+  const first = (typeof text === "string" ? text : "").trim().split("\n")[0].trim();
+  if (first === "") return NO_TITLE;
+  return first.length > TITLE_LENGTH ? first.slice(0, TITLE_LENGTH) + "…" : first;
+}
+
+function makeHistoryEntry(text, points, time) {
+  return {
+    id: String(time),
+    time: time,
+    title: historyTitle(text),
+    length: (typeof text === "string" ? text : "").trim().length,
+    points: points.slice(),
+  };
+}
+
+// 새 기록을 맨 위에 넣은 새 목록. 50개가 넘으면 가장 오래된 것부터 버린다.
+function addHistory(list, entry) {
+  return [entry].concat(list).slice(0, MAX_HISTORY);
+}
+
+function removeHistory(list, id) {
+  return list.filter((e) => e.id !== id);
+}
+
+// localStorage에서 읽은 글을 기록 목록으로 바꾼다. 맞지 않는 기록은 버리고, 깨졌으면 [].
+function parseHistory(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  return data.filter((e) =>
+    e !== null && typeof e === "object" &&
+    typeof e.id === "string" && Number.isFinite(e.time) && typeof e.title === "string" &&
+    Array.isArray(e.points) && e.points.length > 0 && e.points.every((p) => typeof p === "string")
+  ).slice(0, MAX_HISTORY);
+}
+
+// 기록에 보여 줄 시각. 예: "12월 11일 14:05"
+function formatTime(time) {
+  const d = new Date(time);
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    MIN_LENGTH, MAX_LENGTH, MIN_POINTS, MAX_POINTS,
+    MIN_LENGTH, MAX_LENGTH, MIN_POINTS, MAX_POINTS, MAX_HISTORY, NO_TITLE,
     MSG_EMPTY, MSG_SHORT, MSG_LONG, MSG_FAIL,
     checkText, formatCount, buildPrompt, parseJson, cleanPoint, extractPoints, readSharedText,
+    historyTitle, makeHistoryEntry, addHistory, removeHistory, parseHistory, formatTime,
   };
 }
