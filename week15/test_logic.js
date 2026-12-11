@@ -89,5 +89,44 @@ check("readSharedText 다른 # 주소", L.readSharedText("#top"), "");
 check("readSharedText 잘못 인코딩된 주소", L.readSharedText("#text=%E0%A4%A"), "");
 check("readSharedText null", L.readSharedText(null), "");
 
+// 요약 기록 (7단계)
+check("historyTitle 첫 줄",
+  L.historyTitle("  인텔리전트 아이웨어 출시  \n본문입니다."), "인텔리전트 아이웨어 출시");
+check("historyTitle 앞의 빈 줄은 건너뜀", L.historyTitle("\n\n  첫 줄\n둘째 줄"), "첫 줄");
+check("historyTitle 30자까지", L.historyTitle("가".repeat(30)), "가".repeat(30));
+check("historyTitle 31자는 30자와 …", L.historyTitle("가".repeat(31)), "가".repeat(30) + "…");
+check("historyTitle 빈 글", L.historyTitle("   "), "(제목 없음)");
+check("historyTitle null", L.historyTitle(null), "(제목 없음)");
+
+const t = new Date(2026, 11, 11, 14, 5).getTime();
+check("makeHistoryEntry",
+  L.makeHistoryEntry("  제목\n본문  ", ["가", "나", "다"], t),
+  { id: String(t), time: t, title: "제목", length: 5, points: ["가", "나", "다"] });
+
+const e1 = { id: "1", time: 1, title: "첫째", length: 300, points: ["가", "나", "다"] };
+const e2 = { id: "2", time: 2, title: "둘째", length: 400, points: ["라", "마", "바"] };
+check("addHistory 새 기록이 맨 위", L.addHistory([e1], e2), [e2, e1]);
+check("addHistory 빈 목록", L.addHistory([], e1), [e1]);
+const fifty = Array.from({ length: 50 }, (_, i) => ({ ...e1, id: String(i) }));
+const added = L.addHistory(fifty, e2);
+check("addHistory 50개가 넘으면 가장 오래된 것을 버림",
+  [added.length, added[0].id, added[49].id], [50, "2", "48"]);
+const kept = [e1];
+L.addHistory(kept, e2);
+check("addHistory 받은 목록을 고치지 않음", kept, [e1]);
+check("removeHistory 그 기록만 지움", L.removeHistory([e2, e1], "2"), [e1]);
+check("removeHistory 없는 id", L.removeHistory([e2, e1], "9"), [e2, e1]);
+
+check("parseHistory 저장한 그대로", L.parseHistory(JSON.stringify([e2, e1])), [e2, e1]);
+check("parseHistory 없음(null)", L.parseHistory(null), []);
+check("parseHistory 깨진 글", L.parseHistory("[{"), []);
+check("parseHistory 목록이 아님", L.parseHistory('{"id": "1"}'), []);
+check("parseHistory 맞지 않는 기록은 버림",
+  L.parseHistory(JSON.stringify([e1, { id: 3 }, null, { ...e2, points: [] }, { ...e2, points: [1, 2, 3] }, e2])),
+  [e1, e2]);
+
+check("formatTime", L.formatTime(t), "12월 11일 14:05");
+check("formatTime 한 자리 달과 시각", L.formatTime(new Date(2027, 0, 5, 9, 0).getTime()), "1월 5일 09:00");
+
 console.log(`통과 ${passed}개, 실패 ${failed}개`);
 process.exit(failed ? 1 : 0);
