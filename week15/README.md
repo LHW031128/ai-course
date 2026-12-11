@@ -9,6 +9,7 @@
 
 | 문서 | 내용 |
 |---|---|
+| [INTRO.md](INTRO.md) | 프로그램 소개 글 (제출·발표용) |
 | [PLAN.md](PLAN.md) | 기획 문서. 불편한 점, 해결 방법, 만들 기능, 동작 규칙, 단계 계획. 코드보다 먼저 썼다 |
 | [PROGRESS.md](PROGRESS.md) | 단계별 진행 과정. 단계마다 한 일, 테스트 결과, 고친 것 |
 | [TESTS.md](TESTS.md) | 단계별 테스트 내용과 결과 표 |
@@ -33,6 +34,7 @@ week15/
 ├── test_logic.js       1단계 테스트
 ├── test_model.js       2단계, 5단계 테스트
 ├── samples/            테스트용 예시 글 (직접 지어 쓴 글)
+├── INTRO.md          프로그램 소개 글
 ├── PLAN.md, PROGRESS.md, TESTS.md
 └── README.md
 ```
