@@ -13,7 +13,7 @@
     color: #222;
     line-height: 1.5;
   }
-  /* 휴대폰: 위에서부터 입력, 결과, 요약 기록. 넓은 화면: 요약 기록이 왼쪽 */
+  /* 휴대폰: 위에서부터 제목과 검색창, 입력, 결과, 요약 기록. 넓은 화면: 요약 기록이 왼쪽 */
   .layout {
     max-width: 640px;
     margin: 0 auto;
@@ -21,19 +21,31 @@
     display: grid;
     gap: 16px;
     grid-template-columns: minmax(0, 1fr);   /* 긴 기록 제목이 화면을 옆으로 밀지 않게 */
-    grid-template-areas: "main" "history";
+    grid-template-areas: "top" "main" "history";
   }
+  .topbar { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   main { grid-area: main; min-width: 0; }
   #history { grid-area: history; align-self: start; margin-bottom: 0; min-width: 0; }
   @media (min-width: 900px) {
     .layout {
       max-width: 1060px;
       grid-template-columns: 300px minmax(0, 1fr);
-      grid-template-areas: "history main";
+      grid-template-areas: "top top" "history main";
     }
     #history { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
   }
-  h1 { font-size: 22px; margin: 8px 0 4px; }
+  h1 { font-size: 22px; margin: 0; flex: none; }
+  #search {
+    flex: 0 1 260px;
+    min-width: 0;
+    height: 40px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 16px;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 20px;
+  }
   .lead { margin: 0 0 16px; color: #555; font-size: 15px; }
   section { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
   label { display: block; font-size: 16px; font-weight: bold; margin-bottom: 8px; }
@@ -67,8 +79,20 @@
   h2 { font-size: 18px; margin: 0 0 8px; }
   ol { margin: 0; padding-left: 1.4em; }
   li { margin: 8px 0; }
-  #result[hidden] { display: none; }
+  #result[hidden], #originalBox[hidden] { display: none; }
   .result-info { color: #666; font-size: 14px; margin: -4px 0 8px; }
+  #originalBox summary { margin-top: 12px; font-weight: bold; cursor: pointer; }
+  .original {
+    margin-top: 8px;
+    padding: 12px;
+    font-size: 15px;
+    color: #333;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #f6f7f9;
+    border-radius: 8px;
+  }
+  .history-count { color: #777; font-size: 14px; font-weight: normal; }
   .history-note { color: #777; font-size: 13px; margin: -4px 0 8px; }
   .history-empty { color: #777; font-size: 14px; margin: 8px 0 0; }
   #historyList { list-style: none; padding: 0; margin: 0; }
@@ -101,8 +125,12 @@
 </head>
 <body>
 <div class="layout">
-<main>
+<header class="topbar">
   <h1>긴 글 요약</h1>
+  <input id="search" type="search" placeholder="기록 검색" aria-label="요약 기록 검색" enterkeyhint="search">
+</header>
+
+<main>
   <p class="lead">공지사항이나 긴 게시글을 붙여넣으면 핵심 내용 3~5개로 요약합니다.</p>
 
   <section>
@@ -118,11 +146,15 @@
     <h2>핵심 내용</h2>
     <p class="result-info" id="resultInfo"></p>
     <ol id="points"></ol>
+    <details id="originalBox" hidden>
+      <summary id="originalSummary">원문</summary>
+      <div class="original" id="originalText"></div>
+    </details>
   </section>
 </main>
 
 <section id="history" aria-label="요약 기록">
-  <h2>요약 기록</h2>
+  <h2>요약 기록 <span class="history-count" id="historyCount"></span></h2>
   <p class="history-note">이 휴대폰(브라우저)에만 저장됩니다.</p>
   <p class="history-empty" id="historyEmpty">아직 요약한 글이 없습니다.</p>
   <ul id="historyList"></ul>
@@ -147,6 +179,7 @@ async function ask(prompt, imageUrl) {
   return data.choices[0].message.content;
 }
 
+const searchInput = document.getElementById("search");
 const textInput = document.getElementById("text");
 const countText = document.getElementById("count");
 const runButton = document.getElementById("run");
@@ -155,6 +188,11 @@ const statusText = document.getElementById("status");
 const resultBox = document.getElementById("result");
 const resultInfo = document.getElementById("resultInfo");
 const pointList = document.getElementById("points");
+const originalBox = document.getElementById("originalBox");
+const originalSummary = document.getElementById("originalSummary");
+const originalText = document.getElementById("originalText");
+const historySection = document.getElementById("history");
+const historyCount = document.getElementById("historyCount");
 const historyList = document.getElementById("historyList");
 const historyEmpty = document.getElementById("historyEmpty");
 
@@ -169,20 +207,44 @@ function loadRecords() {
   }
 }
 
+function isQuotaError(e) {
+  return e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22);
+}
+
+// 저장한다. 원문까지 저장해 공간이 모자라면 가장 오래된 기록부터 지운다 (8단계).
 function saveRecords() {
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(records));
-  } catch (e) {
-    // 저장할 수 없는 브라우저면 기록 없이 요약만 한다
+  let dropped = 0;
+  for (;;) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(records));
+      break;
+    } catch (e) {
+      if (!isQuotaError(e) || records.length <= 1) break;   // 저장할 수 없는 브라우저면 기록 없이 요약만 한다
+      records = records.slice(0, -1);
+      dropped++;
+    }
   }
+  if (dropped > 0) noticeText.textContent = `저장 공간이 부족해 오래된 기록 ${dropped}개를 지웠습니다`;
 }
 
 let records = loadRecords();
 
+// 검색창의 검색어에 맞는 기록만 목록에 그린다 (8단계)
 function renderRecords() {
+  const query = searchInput.value;
+  const shown = searchHistory(records, query);
   historyList.textContent = "";
-  historyEmpty.hidden = records.length > 0;
-  for (const r of records) {
+  historyCount.textContent = records.length === 0 ? "" : query.trim() ? `${shown.length}/${records.length}` : String(records.length);
+  if (records.length === 0) {
+    historyEmpty.textContent = "아직 요약한 글이 없습니다.";
+    historyEmpty.hidden = false;
+  } else if (shown.length === 0) {
+    historyEmpty.textContent = "검색 결과가 없습니다";
+    historyEmpty.hidden = false;
+  } else {
+    historyEmpty.hidden = true;
+  }
+  for (const r of shown) {
     const open = document.createElement("button");
     open.type = "button";
     open.className = "history-open";
@@ -208,7 +270,8 @@ function renderRecords() {
   }
 }
 
-function showResult(points, info) {
+// original: 기록을 눌렀을 때의 원문(없으면 ""). 방금 요약한 글은 null(입력 칸에 원문이 있다).
+function showResult(points, info, original) {
   pointList.textContent = "";
   for (const p of points) {
     const li = document.createElement("li");
@@ -216,6 +279,14 @@ function showResult(points, info) {
     pointList.append(li);
   }
   resultInfo.textContent = info;
+  if (original === null) {
+    originalBox.hidden = true;
+  } else {
+    originalBox.hidden = false;
+    originalBox.open = true;
+    originalSummary.textContent = original ? `원문 (${formatCount(original)})` : "원문";
+    originalText.textContent = original || "원문이 저장되지 않은 기록입니다";
+  }
   resultBox.hidden = false;
   resultBox.scrollIntoView({ block: "start" });   // 입력 칸 아래에 생기므로 결과로 이동
 }
@@ -231,7 +302,17 @@ historyList.addEventListener("click", (e) => {
     return;
   }
   const r = records.find((x) => x.id === id);
-  if (r) showResult(r.points, `${r.title} · ${formatTime(r.time)}`);
+  if (r) showResult(r.points, `${r.title} · ${formatTime(r.time)}`, r.text || "");
+});
+
+searchInput.addEventListener("input", renderRecords);
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  searchInput.blur();   // 휴대폰 자판을 닫는다
+  if (!window.matchMedia("(min-width: 900px)").matches) {
+    historySection.scrollIntoView({ block: "start" });   // 휴대폰에서는 기록 목록이 아래에 있다
+  }
 });
 
 renderRecords();
@@ -255,13 +336,14 @@ runButton.addEventListener("click", async () => {
   resultBox.hidden = true;
   pointList.textContent = "";
   try {
-    const points = extractPoints(await ask(buildPrompt(text)));
+    const answer = await ask(buildPrompt(text));
+    const points = extractPoints(answer);
     if (points === null) throw new Error("핵심을 꺼내지 못함");
-    const entry = makeHistoryEntry(text, points, Date.now());
+    const entry = makeHistoryEntry(text, points, Date.now(), extractTitle(answer));   // 제목은 gemma4가 지은 것 (8단계)
     records = addHistory(records, entry);
     saveRecords();
     renderRecords();
-    showResult(points, `${entry.title} · ${formatTime(entry.time)}`);
+    showResult(points, `${entry.title} · ${formatTime(entry.time)}`, null);
   } catch (e) {
     noticeText.textContent = MSG_FAIL;
   } finally {

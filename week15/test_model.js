@@ -8,7 +8,7 @@ const API_URL = process.env.API_URL || "https://krchoi.com/gemma4/v1/chat/comple
 
 const fs = require("fs");
 const path = require("path");
-const { checkText, buildPrompt, extractPoints } = require("./logic.js");
+const { checkText, buildPrompt, extractPoints, extractTitle } = require("./logic.js");
 
 // index.html의 ask와 같은 함수 (수업 코드). 부르는 주소만 API_URL로 바꿀 수 있다
 async function ask(prompt, imageUrl) {
@@ -31,9 +31,10 @@ const SAMPLES = [
 ];
 const RUNS = 3;
 
-function problemsOf(points, must) {
+function problemsOf(points, must, title) {
   if (points === null) return ["핵심을 꺼내지 못함(3개 미만이거나 JSON 아님)"];
   const problems = [];
+  if (title === "") problems.push("제목 없음");          // 8단계: 모델이 제목도 짓는다
   for (const p of points) {
     if (p.includes("\n")) problems.push("줄바꿈이 있는 핵심");
     if ((p.match(/[.!?](\s|$)/g) || []).length > 1) problems.push("두 문장 이상인 핵심");
@@ -54,17 +55,20 @@ function problemsOf(points, must) {
       total++;
       const t0 = Date.now();
       let points = null;
+      let title = "";
       let error = "";
       try {
-        points = extractPoints(await ask(buildPrompt(text)));
+        const answer = await ask(buildPrompt(text));
+        points = extractPoints(answer);
+        title = extractTitle(answer);
       } catch (e) {
         error = String(e);
       }
       const sec = ((Date.now() - t0) / 1000).toFixed(1);
-      const problems = error ? [error] : problemsOf(points, s.must);
+      const problems = error ? [error] : problemsOf(points, s.must, title);
       if (problems.length === 0) ok++;
       const count = points ? `${points.length}개` : "-";
-      console.log(`#${i} ${sec}초 ${count} ${problems.length ? "문제: " + problems.join(", ") : "통과"}`);
+      console.log(`#${i} ${sec}초 ${count} ${problems.length ? "문제: " + problems.join(", ") : "통과"}  제목: ${title || "-"}`);
       if (points) points.forEach((p, k) => console.log(`   ${k + 1}. ${p}`));
     }
   }
