@@ -20,10 +20,11 @@
     padding: 16px;
     display: grid;
     gap: 16px;
+    grid-template-columns: minmax(0, 1fr);   /* 긴 기록 제목이 화면을 옆으로 밀지 않게 */
     grid-template-areas: "main" "history";
   }
   main { grid-area: main; min-width: 0; }
-  #history { grid-area: history; align-self: start; margin-bottom: 0; }
+  #history { grid-area: history; align-self: start; margin-bottom: 0; min-width: 0; }
   @media (min-width: 900px) {
     .layout {
       max-width: 1060px;
