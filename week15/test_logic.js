@@ -40,7 +40,8 @@ check("formatCount 앞뒤 공백은 세지 않음", L.formatCount("  가나다  
 // buildPrompt
 const prompt = L.buildPrompt("  공지 본문  ");
 check("buildPrompt 3~5개를 시킨다", prompt.includes("3~5개"), true);
-check("buildPrompt JSON 형식을 알려 준다", prompt.includes('{"points": ['), true);
+check("buildPrompt JSON 형식을 알려 준다 (8단계: 제목 포함)", prompt.includes('{"title": "제목", "points": ['), true);
+check("buildPrompt 제목을 20자 이내로 짓게 한다 (8단계)", prompt.includes("제목도 20자 이내"), true);
 check("buildPrompt 날짜·기간을 그대로 쓰게 한다", prompt.includes("날짜, 기간, 대상"), true);
 check("buildPrompt 글이 앞뒤 공백 없이 들어간다", prompt.includes('"""\n공지 본문\n"""'), true);
 
@@ -99,9 +100,13 @@ check("historyTitle 빈 글", L.historyTitle("   "), "(제목 없음)");
 check("historyTitle null", L.historyTitle(null), "(제목 없음)");
 
 const t = new Date(2026, 11, 11, 14, 5).getTime();
-check("makeHistoryEntry",
+check("makeHistoryEntry 제목이 없으면 첫 줄, 원문도 저장 (8단계)",
   L.makeHistoryEntry("  제목\n본문  ", ["가", "나", "다"], t),
-  { id: String(t), time: t, title: "제목", length: 5, points: ["가", "나", "다"] });
+  { id: String(t), time: t, title: "제목", length: 5, points: ["가", "나", "다"], text: "제목\n본문" });
+check("makeHistoryEntry AI 제목을 씀 (8단계)",
+  L.makeHistoryEntry("첫 줄\n본문", ["가", "나", "다"], t, " \"장학금 2차 신청 안내\" ").title, "장학금 2차 신청 안내");
+check("makeHistoryEntry AI 제목이 비면 첫 줄 (8단계)",
+  L.makeHistoryEntry("첫 줄\n본문", ["가", "나", "다"], t, "  ").title, "첫 줄");
 
 const e1 = { id: "1", time: 1, title: "첫째", length: 300, points: ["가", "나", "다"] };
 const e2 = { id: "2", time: 2, title: "둘째", length: 400, points: ["라", "마", "바"] };
@@ -125,8 +130,41 @@ check("parseHistory 맞지 않는 기록은 버림",
   L.parseHistory(JSON.stringify([e1, { id: 3 }, null, { ...e2, points: [] }, { ...e2, points: [1, 2, 3] }, e2])),
   [e1, e2]);
 
+check("parseHistory 원문이 있는 기록 (8단계)",
+  L.parseHistory(JSON.stringify([{ ...e1, text: "원문" }])), [{ ...e1, text: "원문" }]);
+check("parseHistory 원문이 글자가 아닌 기록은 버림 (8단계)",
+  L.parseHistory(JSON.stringify([{ ...e1, text: 3 }, e2])), [e2]);
+
 check("formatTime", L.formatTime(t), "12월 11일 14:05");
 check("formatTime 한 자리 달과 시각", L.formatTime(new Date(2027, 0, 5, 9, 0).getTime()), "1월 5일 09:00");
+
+// AI 제목 (8단계)
+check("cleanTitle 앞뒤 공백, 따옴표, 마침표", L.cleanTitle('  "인텔리전트 아이웨어 출시."  '), "인텔리전트 아이웨어 출시");
+check("cleanTitle 낫표", L.cleanTitle("「장학금 신청 안내」"), "장학금 신청 안내");
+check("cleanTitle 첫 줄만", L.cleanTitle("도서관 휴관 안내\n둘째 줄"), "도서관 휴관 안내");
+check("cleanTitle 31자는 30자와 …", L.cleanTitle("가".repeat(31)), "가".repeat(30) + "…");
+check("cleanTitle 빈 제목", L.cleanTitle("  "), "");
+check("cleanTitle 글자가 아님", L.cleanTitle(3), "");
+check("extractTitle 제목이 있는 답",
+  L.extractTitle('{"title": "겨울 난방비 아끼는 법", "points": ["가", "나", "다"]}'), "겨울 난방비 아끼는 법");
+check("extractTitle 코드 블록과 앞의 말",
+  L.extractTitle('요약입니다.\n```json\n{"title": "도서관 연말 휴관", "points": ["가", "나", "다"]}\n```'), "도서관 연말 휴관");
+check("extractTitle 제목이 없는 답", L.extractTitle('{"points": ["가", "나", "다"]}'), "");
+check("extractTitle 배열만 있는 답", L.extractTitle('["가", "나", "다"]'), "");
+check("extractTitle JSON이 아님", L.extractTitle("모르겠습니다"), "");
+check("extractPoints 제목이 함께 와도 핵심을 꺼냄",
+  L.extractPoints('{"title": "제목", "points": ["가", "나", "다"]}'), ["가", "나", "다"]);
+
+// 기록 검색 (8단계)
+const r1 = { id: "1", time: 1, title: "국가장학금 2차 신청", length: 898, points: ["신청 기간은 1월 5일부터", "대상은 재학생", "서류는 1월 26일까지"], text: "학생지원팀 공지 원문" };
+const r2 = { id: "2", time: 2, title: "Intelligent Eyewear 출시", length: 1331, points: ["가격은 65만 원", "무게를 줄임", "저장공간 64GB"] };
+check("searchHistory 제목에서 찾음", L.searchHistory([r1, r2], "장학금").map((e) => e.id), ["1"]);
+check("searchHistory 핵심에서 찾음", L.searchHistory([r1, r2], "64GB").map((e) => e.id), ["2"]);
+check("searchHistory 원문에서 찾음", L.searchHistory([r1, r2], "학생지원팀").map((e) => e.id), ["1"]);
+check("searchHistory 영어 대소문자를 가리지 않음", L.searchHistory([r1, r2], "eyewear").map((e) => e.id), ["2"]);
+check("searchHistory 앞뒤 공백은 무시", L.searchHistory([r1, r2], "  1월  ").map((e) => e.id), ["1"]);
+check("searchHistory 빈 검색어는 전체", L.searchHistory([r1, r2], "  ").map((e) => e.id), ["1", "2"]);
+check("searchHistory 맞는 기록이 없음", L.searchHistory([r1, r2], "도서관"), []);
 
 console.log(`통과 ${passed}개, 실패 ${failed}개`);
 process.exit(failed ? 1 : 0);

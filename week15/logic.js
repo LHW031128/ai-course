@@ -36,7 +36,8 @@ function buildPrompt(text) {
     "- 핵심 하나는 한 문장으로 쓴다.",
     "- 날짜, 기간, 대상, 장소, 금액, 방법처럼 읽는 사람이 해야 할 일과 관련된 정보가 있으면 빠뜨리지 말고 글에 적힌 그대로 쓴다.",
     "- 글에 없는 내용은 쓰지 않는다.",
-    '- 다른 말 없이 JSON으로만 답한다. 형식: {"points": ["핵심 1", "핵심 2", "핵심 3"]}',
+    "- 글 내용을 나타내는 제목도 20자 이내의 한 줄로 짓는다.",
+    '- 다른 말 없이 JSON으로만 답한다. 형식: {"title": "제목", "points": ["핵심 1", "핵심 2", "핵심 3"]}',
     "",
     "글:",
     '"""',
@@ -57,8 +58,8 @@ function cleanPoint(point) {
   return point.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, "").trim();
 }
 
-// 모델 답을 핵심 목록으로 바꾼다. 3개보다 적거나 꺼낼 수 없으면 null, 6개 이상이면 앞의 5개.
-function extractPoints(answer) {
+// 모델 답에서 JSON을 꺼낸다. 앞뒤에 다른 말이 붙어 있어도 꺼내고, 꺼낼 수 없으면 null.
+function parseAnswer(answer) {
   if (typeof answer !== "string") return null;
   let data = parseJson(answer);
   for (const [open, close] of [["{", "}"], ["[", "]"]]) {   // 앞뒤에 다른 말이 붙은 경우
@@ -67,11 +68,31 @@ function extractPoints(answer) {
     const end = answer.lastIndexOf(close);
     if (start !== -1 && end > start) data = parseJson(answer.slice(start, end + 1));
   }
+  return data;
+}
+
+// 모델 답을 핵심 목록으로 바꾼다. 3개보다 적거나 꺼낼 수 없으면 null, 6개 이상이면 앞의 5개.
+function extractPoints(answer) {
+  const data = parseAnswer(answer);
   const raw = Array.isArray(data) ? data : (data && data.points);
   if (!Array.isArray(raw)) return null;
   const points = raw.map(cleanPoint).filter((p) => p !== "");
   if (points.length < MIN_POINTS) return null;
   return points.slice(0, MAX_POINTS);
+}
+
+// 제목 정리: 첫 줄만, 앞뒤 공백과 감싼 따옴표, 끝의 마침표를 지우고 30자까지 (8단계). 비면 "".
+function cleanTitle(title) {
+  if (typeof title !== "string") return "";
+  let t = title.trim().split("\n")[0].trim();
+  t = t.replace(/^["'“”‘’「『\[]+|["'“”‘’」』\]]+$/g, "").replace(/\.+$/, "").trim();
+  return t.length > TITLE_LENGTH ? t.slice(0, TITLE_LENGTH) + "…" : t;
+}
+
+// 모델 답에서 제목을 꺼낸다 (8단계). 없거나 비면 "".
+function extractTitle(answer) {
+  const data = parseAnswer(answer);
+  return data && !Array.isArray(data) ? cleanTitle(data.title) : "";
 }
 
 // 다른 앱에서 공유로 받은 글: 주소의 "#text=..." 부분에서 글을 꺼낸다 (6단계).
@@ -86,7 +107,8 @@ function readSharedText(hash) {
 }
 
 // ---- 요약 기록 (7단계) ----
-// 기록 하나: { id, time(밀리초), title, length(글자 수), points(핵심 목록) }. 원래 글은 저장하지 않는다.
+// 기록 하나: { id, time(밀리초), title, length(글자 수), points(핵심 목록), text(원문) }.
+// text는 8단계부터 저장한다. 7단계 때 만든 기록에는 없다.
 
 const MAX_HISTORY = 50;
 const TITLE_LENGTH = 30;
@@ -99,13 +121,16 @@ function historyTitle(text) {
   return first.length > TITLE_LENGTH ? first.slice(0, TITLE_LENGTH) + "…" : first;
 }
 
-function makeHistoryEntry(text, points, time) {
+// title: 모델이 지은 제목(8단계). 비어 있으면 글의 첫 줄로 짓는다.
+function makeHistoryEntry(text, points, time, title) {
+  const original = (typeof text === "string" ? text : "").trim();
   return {
     id: String(time),
     time: time,
-    title: historyTitle(text),
-    length: (typeof text === "string" ? text : "").trim().length,
+    title: cleanTitle(title) || historyTitle(text),
+    length: original.length,
     points: points.slice(),
+    text: original,
   };
 }
 
@@ -130,8 +155,18 @@ function parseHistory(raw) {
   return data.filter((e) =>
     e !== null && typeof e === "object" &&
     typeof e.id === "string" && Number.isFinite(e.time) && typeof e.title === "string" &&
-    Array.isArray(e.points) && e.points.length > 0 && e.points.every((p) => typeof p === "string")
+    Array.isArray(e.points) && e.points.length > 0 && e.points.every((p) => typeof p === "string") &&
+    (e.text === undefined || typeof e.text === "string")
   ).slice(0, MAX_HISTORY);
+}
+
+// 검색어가 제목, 핵심, 원문 중 하나에 들어 있는 기록만 돌려준다 (8단계). 검색어가 비면 전체. 영어 대소문자는 가리지 않는다.
+function searchHistory(list, query) {
+  const q = (typeof query === "string" ? query : "").trim().toLowerCase();
+  if (q === "") return list.slice();
+  return list.filter((e) =>
+    [e.title, ...e.points, e.text || ""].some((s) => s.toLowerCase().includes(q))
+  );
 }
 
 // 기록에 보여 줄 시각. 예: "12월 11일 14:05"
@@ -147,5 +182,6 @@ if (typeof module !== "undefined" && module.exports) {
     MSG_EMPTY, MSG_SHORT, MSG_LONG, MSG_FAIL,
     checkText, formatCount, buildPrompt, parseJson, cleanPoint, extractPoints, readSharedText,
     historyTitle, makeHistoryEntry, addHistory, removeHistory, parseHistory, formatTime,
+    parseAnswer, cleanTitle, extractTitle, searchHistory,
   };
 }
