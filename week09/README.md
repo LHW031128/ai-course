@@ -2,7 +2,7 @@
 
 > 수업 자료 파일(guide.txt, makedb.py)을 받지 못해 안내문 설명에 맞춰 가상 자료를 직접 만들어 썼다. 그래서 수치는 안내문 예시와 다르다.
 > - guide.txt: 가상 학사 안내. 30문단 = 문서 제목 1 + 절 제목 7 + 본문 22
-> - 직접 해보기 4~7: 교내 시설 40개짜리 makedb.py (`campus.db`). 커밋 `a28f606`에 그 상태가 남아 있다
+> - 직접 해보기 4~7: 교내 시설 40개짜리 makedb.py (`campus.db`). 커밋 `47e1de9`에 그 상태가 남아 있다
 > - 직접 해보기 8: makedb.py를 내 ai-course 실습 파일 목록으로 바꿨다 (`course.db`). 지금 폴더의 스크립트는 이 버전이다
 
 실행 순서: `python index.py` → `python ask.py` / `python makedb.py` → `python embeddb.py` → `python sqlsearch.py`, `python dbask.py`, `python evalrag.py`
